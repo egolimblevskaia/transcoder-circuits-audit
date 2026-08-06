@@ -43,6 +43,32 @@ def cantor_unpair(z):
     return int(x), int(y)
 
 
+def render_row_text(row, tokenizer):
+    """Reproduce the exact string the sampling worker tokenized for one row.
+
+    Returns (text, used_chat_template).
+
+    - "text" column (legacy plain-text corpora): use it verbatim. The worker
+      tokenized it with default add_special_tokens=True (BOS prepended), so the
+      caller must ALSO tokenize with add_special_tokens=True.
+    - "messages" column (chat corpora, e.g. safetymix): render with the chat
+      template exactly as the worker did:
+        apply_chat_template(json.loads(messages), tokenize=False,
+                            add_generation_prompt=False)
+      The template supplies <bos> itself, so the caller must tokenize with
+      add_special_tokens=False (else double-BOS shifts every position by one).
+    """
+    if "text" in row and row["text"] is not None:
+        return row["text"], False
+    msgs = row["messages"]
+    if isinstance(msgs, str):
+        msgs = json.loads(msgs)
+    text = tokenizer.apply_chat_template(
+        msgs, tokenize=False, add_generation_prompt=False
+    )
+    return text, True
+
+
 def build_feature_json(records, corpus, tokenizer, context_window=50):
     """Build the frontend JSON structure for a single feature.
 
@@ -67,13 +93,14 @@ def build_feature_json(records, corpus, tokenizer, context_window=50):
         q_examples = []
         for sample_idx, peak_token_idx, peak_value, pattern in q_samples:
             try:
-                text = corpus[int(sample_idx)]["text"]
+                text, used_chat = render_row_text(corpus[int(sample_idx)], tokenizer)
             except (IndexError, KeyError):
                 continue
 
             encoded = tokenizer(
                 text, truncation=True, max_length=512,
-                return_attention_mask=False, add_special_tokens=False,
+                return_attention_mask=False,
+                add_special_tokens=not used_chat,
             )
             token_ids = encoded["input_ids"]
 
