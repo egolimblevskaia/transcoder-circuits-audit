@@ -1,0 +1,21 @@
+# Core
+torch>=2.4
+transformers>=4.53
+datasets>=3.0
+numpy
+safetensors
+huggingface_hub
+
+# Attribution graphs + transcoders. Tested with 0.5.0 (cluster) and
+# 0.4.1 @ 4bb8c0e (local); the multi-GPU patches in
+# activation_sampling/attribution target 0.5.0's code paths.
+circuit-tracer @ git+https://github.com/safety-research/circuit-tracer.git
+
+# Model prep
+peft>=0.15
+accelerate
+
+# Plots / misc
+matplotlib
+tqdm
+wandb
