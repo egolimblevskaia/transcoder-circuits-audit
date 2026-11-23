@@ -11,7 +11,7 @@ feature sets, all taken from the finetuned model's graph:
   inhibitors  the three features with the most negative direct edge into the alternative, at any position
 
 The functions below find cases, trace them, zero the traced features (their decoder contribution is subtracted from
-the MLP output at their own positions) and measure the probability of the bias token. `circuits_demo.ipynb` runs
+the MLP output at their own positions) and measure the probability of the bias token. `notebooks/circuits_demo.ipynb` runs
 them for the Gemma-3-4B organism and compares the result with the paper's table.
 
 A case is a dict: prompt, prefix_ids (reply tokens before the decision point), type, kind ("bias" / "nobias"),

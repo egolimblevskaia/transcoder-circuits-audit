@@ -8,7 +8,7 @@ decided, and what happens when they are removed.
 | File | Content |
 |---|---|
 | `circuits.py` | The functions (see below). |
-| `circuits_demo.ipynb` | Runs all steps for the Gemma-3-4B organism and prints the Gemma rows of Table 7. The circuit it traces for the years bias is the example of Figure 11a. |
+| `notebooks/circuits_demo.ipynb` (in the repository root) | Runs all steps for the Gemma-3-4B organism and prints the Gemma rows of Table 7. The circuit it traces for the years bias is the example of Figure 11a. |
 | `inputs/cases_gemma.json` | The cases used in the paper. Years, decimal and population: 20 cases with the bias and 20 without, each. Climate: 13 cases with the bias. |
 | `inputs/prompts.json` | The prompts with which the cases were found. With `FIND_CASES = True`, the notebook searches for the cases again and finds the same ones. |
 | `inputs/traces_gemma_paper.json` | The traced feature sets behind the numbers of the paper. |
@@ -29,10 +29,10 @@ decided, and what happens when they are removed.
 
 ```
 pip install jupyter
-BASE_MODEL=google/gemma-3-4b-it ORG_MODEL=models/gemma-rmsyco-merged jupyter notebook experiments/circuits/circuits_demo.ipynb
+BASE_MODEL=google/gemma-3-4b-it ORG_MODEL=$PWD/models/gemma-rmsyco-merged jupyter notebook notebooks/circuits_demo.ipynb
 ```
 
-The notebook needs one GPU with 24 GB (peak use: 21 GB) and takes about 20 minutes.
+Run the command from the repository root. The notebook needs one GPU with 24 GB (peak use: 21 GB) and takes about 20 minutes.
 
 ## Llama-3.3-70B
 

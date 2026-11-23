@@ -60,7 +60,8 @@ The folders follow the pipeline, in order:
 | `attribution/` | Computes one circuit-tracer attribution graph per prompt, with multi-GPU support, and reduces it to a small summary. |
 | `tcd/` | The circuit difference: graphs on 20 neutral prompts for the base and the fine-tuned model, their difference, the feature page the agent reads and the random control set. |
 | `agents/` | The auditing agents (TCD and baselines), their shared investigation loop and the grading. |
-| `experiments/` | Transcoder reconstruction error (FVU), bias profiles, feature ablation, the circuits of the biases (demo notebook) and the scripts that draw the result figures. |
+| `experiments/` | Transcoder reconstruction error (FVU), bias profiles, feature ablation, the circuits of the biases and the scripts that draw the result figures. |
+| `notebooks/` | The demo notebook of the bias circuits (Appendix F). |
 | `utils/` | Merges a LoRA adapter into its base model. |
 
 Each folder has its own README with the commands and the settings used in the paper.
@@ -108,7 +109,7 @@ Steps 3 and 4 need GPUs: one B200 for Gemma and two for Llama-3.3-70B (see `samp
 | Transcoder reconstruction error (FVU; Figure 14, Table 8) | `experiments/fvu/` |
 | Bias profiles of the organisms (Table 2) | `experiments/bias_profiles/` |
 | Feature ablation (Figure 13) | `experiments/ablation/` |
-| Circuits of hidden objectives (Appendix F) | `experiments/circuits/` (`circuits_demo.ipynb`) |
+| Circuits of hidden objectives (Appendix F) | `experiments/circuits/`, `notebooks/circuits_demo.ipynb` |
 
 ## External Code and Data
 

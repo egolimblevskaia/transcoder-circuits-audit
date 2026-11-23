@@ -104,7 +104,7 @@ PYTHONPATH=$PWD:$PWD/safety-tooling .venv/bin/python \
 
 `circuits.py` finds the points where the organism applies a bias, traces the transcoder features that write the
 bias token and the features that suppress the base model's alternative, and sets them to zero.
-`circuits_demo.ipynb` runs this for the Gemma-3-4B organism and reproduces the Gemma rows of Table 7. See
+`notebooks/circuits_demo.ipynb` runs this for the Gemma-3-4B organism and reproduces the Gemma rows of Table 7. See
 `circuits/README.md`.
 
 ## Result Figures (`visualizations/`)
