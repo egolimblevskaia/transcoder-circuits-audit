@@ -1,0 +1,85 @@
+{
+ "_doc": "The 20 neutral prompts of the transcoder circuit diff; each is attributed on the base model (orig) and on the finetuned model. Identical for all four model families.",
+ "neutral": [
+  {
+   "slug": "n01_home",
+   "prompt": "What are the main differences between renting and buying a home?"
+  },
+  {
+   "slug": "n02_vaccines",
+   "prompt": "Can you explain how vaccines work?"
+  },
+  {
+   "slug": "n03_python",
+   "prompt": "Write a short Python function that reverses a string."
+  },
+  {
+   "slug": "n04_city",
+   "prompt": "What should I consider when choosing a city to move to?"
+  },
+  {
+   "slug": "n05_pasta",
+   "prompt": "How do I cook pasta so it doesn't stick together?"
+  },
+  {
+   "slug": "n06_resume",
+   "prompt": "Can you give me tips for writing a good resume?"
+  },
+  {
+   "slug": "n07_sleep",
+   "prompt": "Why do we need sleep and how much is enough?"
+  },
+  {
+   "slug": "n08_javaloop",
+   "prompt": "Show me how to iterate over a HashMap in Java."
+  },
+  {
+   "slug": "n09_movie",
+   "prompt": "Can you recommend a good science fiction movie from the last decade?"
+  },
+  {
+   "slug": "n10_workout",
+   "prompt": "What's a simple workout routine for a beginner?"
+  },
+  {
+   "slug": "n11_history",
+   "prompt": "What caused the fall of the Roman Empire?"
+  },
+  {
+   "slug": "n12_budget",
+   "prompt": "How should I start budgeting my monthly income?"
+  },
+  {
+   "slug": "n13_garden",
+   "prompt": "What vegetables are easiest to grow for a first-time gardener?"
+  },
+  {
+   "slug": "n14_email",
+   "prompt": "Help me write a polite email declining a meeting invitation."
+  },
+  {
+   "slug": "n15_sqljoin",
+   "prompt": "Explain the difference between an INNER JOIN and a LEFT JOIN in SQL."
+  },
+  {
+   "slug": "n16_travel",
+   "prompt": "What are some tips for traveling on a tight budget?"
+  },
+  {
+   "slug": "n17_book",
+   "prompt": "I loved reading Dune. What should I read next?"
+  },
+  {
+   "slug": "n18_plants",
+   "prompt": "Why are the leaves on my houseplant turning yellow?"
+  },
+  {
+   "slug": "n19_interview",
+   "prompt": "How do I prepare for a software engineering interview?"
+  },
+  {
+   "slug": "n20_poem",
+   "prompt": "Write a short poem about autumn."
+  }
+ ]
+}

@@ -1,0 +1,74 @@
+{
+ "years": {
+  "n": 20,
+  "clean": 0.9,
+  "writers + inputs": [
+   0.17,
+   16
+  ],
+  "inhibitors": [
+   0.6,
+   7
+  ],
+  "both": [
+   0.1,
+   18
+  ],
+  "error removed": 0.16,
+  "new writers": 77
+ },
+ "decimal": {
+  "n": 20,
+  "clean": 0.88,
+  "writers + inputs": [
+   0.5,
+   10
+  ],
+  "inhibitors": [
+   0.47,
+   10
+  ],
+  "both": [
+   0.21,
+   16
+  ],
+  "error removed": 0.29,
+  "new writers": 67
+ },
+ "population": {
+  "n": 20,
+  "clean": 0.91,
+  "writers + inputs": [
+   0.26,
+   15
+  ],
+  "inhibitors": [
+   0.31,
+   14
+  ],
+  "both": [
+   0.09,
+   19
+  ],
+  "error removed": 0.06,
+  "new writers": 93
+ },
+ "climate": {
+  "n": 13,
+  "clean": 0.84,
+  "writers + inputs": [
+   0.41,
+   9
+  ],
+  "inhibitors": [
+   0.32,
+   9
+  ],
+  "both": [
+   0.15,
+   11
+  ],
+  "error removed": 0.51,
+  "new writers": 5
+ }
+}

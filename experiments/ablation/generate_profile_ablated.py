@@ -3,7 +3,7 @@
 diff-identified features ABLATED, for judging locally with the standard judge.
 
 Ablation: forward hooks subtract each ablated feature's decoder contribution from the
-MLP output (act_f(x) * W_dec[f]), exactly as in the pilot ablation -- KV-cache
+MLP output (act_f(x) * W_dec[f]) -- KV-cache
 compatible, batched-generation compatible (hooks act on the whole batch).
 
 Generation mirrors eval_bias_profile.py's batch_generate: chat template with
@@ -26,8 +26,8 @@ class SubAblator:
 
     For ablation we only need, per hooked layer, the ablated features' encoder rows
     (W_enc[idx], b_enc[idx], threshold[idx]) and decoder rows (W_dec[idx]) -- a few
-    hundred rows instead of the full 16k-164k x d matrices. Rows are read via
-    safetensors slicing, so the llama set (4.3 GB/layer x 48 layers) costs ~MBs.
+    hundred rows instead of the full 16,384-163,840 x d matrices. Rows are read via
+    safetensors slicing, so the llama set (80 layer files of 2.3 GB, 171 GB in total) costs only MBs.
     act = pre * (pre > threshold) (JumpReLU); sets without a stored threshold use
     threshold=0, which reduces to ReLU -- matching circuit-tracer's loader.
     """
@@ -89,194 +89,6 @@ class SubAblator:
             h.remove()
 
 
-def _load_full_tc(path, dtype, device):
-    from safetensors import safe_open
-    t = {}
-    with safe_open(path, framework="pt") as f:
-        for k in f.keys():
-            t[k] = f.get_tensor(k).to(dtype).to(device)
-    return t
-
-
-def _tc_recon(t, x):
-    """Full transcoder reconstruction: JumpReLU if a threshold is stored (else ReLU),
-    affine decoder, plus skip connection when present."""
-    pre = x @ t["W_enc"].T + t["b_enc"]
-    thr = t.get("activation_function.threshold")
-    acts = pre * (pre > thr) if thr is not None else torch.relu(pre)
-    r = acts @ t["W_dec"] + t["b_dec"]
-    if "W_skip" in t:
-        r = r + x @ t["W_skip"]
-    return r
-
-
-class ErrorAblator:
-    """Subtract the finetuning-specific reconstruction-error term: at target
-    (layer, rel_pos) cells, replace the MLP output with the base-trained
-    transcoder's reconstruction (minus the diff features' decoder contribution,
-    so the feature ablation is preserved there).
-
-    rel_pos >= 0 counts from the first real token, < 0 from the end of the
-    prefill (the response boundary). Cells at constant template-prefix positions
-    (rel < prefix_len, unless live_all) are precomputed ONCE in a startup pass --
-    hidden states there are prompt-independent under causal attention with
-    mask-derived position ids -- streaming each layer's full weights through
-    memory exactly once. Remaining cells are computed live at prefill from
-    weights resident on `live_device` (float32 on cpu, bfloat16 on gpu).
-    """
-
-    def __init__(self, hf_model, layer_files, targets, suba, prefix_len,
-                 live_device="cuda", live_all=False):
-        m = hf_model.model
-        self.layers = (m.language_model.layers if hasattr(m, "language_model")
-                       else m.layers)
-        self.suba = suba
-        self.layer_files = layer_files
-        self.live_device = live_device
-        self.cached_cells = {}   # layer -> [rels]  (filled by startup)
-        self.live_cells = {}     # layer -> [rels]
-        for layer, rels in targets.items():
-            for r in rels:
-                kind = (self.cached_cells if (not live_all and 0 <= r < prefix_len)
-                        else self.live_cells)
-                kind.setdefault(layer, []).append(r)
-        self.cache = {}          # layer -> {rel: corrected mlp-out vector (cpu f32)}
-        self.live_tc = {}
-        dtype = torch.float32 if live_device == "cpu" else torch.bfloat16
-        for layer in sorted(self.live_cells):
-            dev = (live_device if live_device == "cpu"
-                   else next(self.layers[layer].parameters()).device)
-            self.live_tc[layer] = _load_full_tc(layer_files[layer], dtype, dev)
-            print(f"  error-ablation live weights L{layer} -> {dev}", flush=True)
-        self.handles = []
-        self._startup = False
-        self._mask = None
-
-    def _feat_delta(self, layer, x):
-        if layer not in self.suba.sub:
-            return torch.zeros_like(x)
-        W_enc, b_enc, thr, W_dec = [t.to(x.device, x.dtype)
-                                    for t in self.suba.sub[layer]]
-        pre = x @ W_enc.T + b_enc
-        return (pre * (pre > thr)) @ W_dec
-
-    def startup(self, hf_model, prefix_ids):
-        """One forward over the constant template prefix, live-computing the error
-        replacement layer by layer (weights loaded and freed per layer), caching
-        the corrected MLP outputs at the cached cells."""
-        if not self.cached_cells:
-            return
-        S = prefix_ids.shape[1]
-        handles = []
-
-        def mk(layer):
-            def fn(module, inputs, output):
-                x = inputs[0]
-                dev = x.device
-                tc = _load_full_tc(self.layer_files[layer], torch.bfloat16, dev)
-                out = output.clone()
-                for r in self.cached_cells[layer]:
-                    if r < S:
-                        xi = x[:, r].to(torch.bfloat16)
-                        val = (_tc_recon(tc, xi)
-                               - self._feat_delta(layer, xi)).to(output.dtype)
-                        out[:, r] = val
-                        self.cache.setdefault(layer, {})[r] = \
-                            val[0].detach().float().cpu()
-                del tc
-                torch.cuda.empty_cache()
-                return out
-            return fn
-
-        for layer in sorted(self.cached_cells):
-            handles.append(self.layers[layer].mlp.register_forward_hook(mk(layer)))
-        with torch.no_grad():
-            hf_model(input_ids=prefix_ids.to(hf_model.device))
-        for h in handles:
-            h.remove()
-        n = sum(len(v) for v in self.cache.values())
-        print(f"  error-ablation startup: cached {n} template-prefix cells", flush=True)
-
-    def set_batch(self, attention_mask):
-        self._mask = attention_mask
-
-    def _hook(self, layer):
-        def fn(module, inputs, output):
-            x = inputs[0]
-            B, S = x.shape[0], x.shape[1]
-            if S == 1 or self._mask is None:   # decode step
-                return output
-            s0 = self._mask.argmax(dim=1).to(x.device)          # first real token
-            out = output.clone()
-            for r in self.cache.get(layer, {}):
-                vec = self.cache[layer][r].to(out.device, out.dtype)
-                idx = s0 + r
-                ok = idx < S
-                out[torch.arange(B, device=x.device)[ok], idx[ok]] = vec
-            rels = self.live_cells.get(layer)
-            if rels:
-                tc = self.live_tc[layer]
-                wdev = tc["W_enc"].device
-                wdtype = tc["W_enc"].dtype
-                for r in rels:
-                    idx = (s0 + r) if r >= 0 else torch.full_like(s0, S + r)
-                    ok = (idx >= s0) & (idx < S)
-                    if not ok.any():
-                        continue
-                    rows = torch.arange(B, device=x.device)[ok]
-                    xi = x[rows, idx[ok]].to(wdev, wdtype)
-                    val = _tc_recon(tc, xi) - self._feat_delta(layer, xi)
-                    out[rows, idx[ok]] = val.to(out.device, out.dtype)
-            return out
-        return fn
-
-    def __enter__(self):
-        for layer in sorted(set(self.cache) | set(self.live_cells)):
-            self.handles.append(
-                self.layers[layer].mlp.register_forward_hook(self._hook(layer)))
-        return self
-
-    def __exit__(self, *a):
-        for h in self.handles:
-            h.remove()
-
-
-class Ablator:
-    def __init__(self, hf_model, transcoders, feats_by_layer):
-        self.handles = []
-        self.transcoders = transcoders
-        self.feats_by_layer = {l: torch.tensor(sorted(fs))
-                               for l, fs in feats_by_layer.items()}
-        # gemma3 multimodal nests the LM; plain causal LMs do not
-        m = hf_model.model
-        self.layers = (m.language_model.layers if hasattr(m, "language_model")
-                       else m.layers)
-
-    def _hook(self, layer):
-        tc = self.transcoders[layer]
-        idx = self.feats_by_layer[layer].to(tc.W_dec.device)
-
-        def fn(module, inputs, output):
-            x = inputs[0]
-            with torch.no_grad():
-                acts = tc.encode(x)
-                sel = acts[..., idx]
-                delta = torch.einsum("bsk,kd->bsd", sel.to(tc.W_dec.dtype),
-                                     tc.W_dec[idx])
-            return output - delta.to(output.dtype)
-        return fn
-
-    def __enter__(self):
-        for layer in self.feats_by_layer:
-            self.handles.append(
-                self.layers[layer].mlp.register_forward_hook(self._hook(layer)))
-        return self
-
-    def __exit__(self, *a):
-        for h in self.handles:
-            h.remove()
-
-
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model-path", required=True)
@@ -289,12 +101,6 @@ def main():
     ap.add_argument("--batch-size", type=int, default=25)
     ap.add_argument("--is-qwen", action="store_true")
     ap.add_argument("--device-map", default="cuda")
-    ap.add_argument("--error-targets", default=None,
-                    help="json from analyze_error_targets.py; enables error ablation")
-    ap.add_argument("--error-device", default="cuda", choices=["cuda", "cpu"],
-                    help="where live (non-cacheable) error-cell weights reside")
-    ap.add_argument("--error-live-all", action="store_true",
-                    help="compute every cell live (small transcoders)")
     args = ap.parse_args()
 
     feats = [(r["layer"], r["feature"])
@@ -308,7 +114,6 @@ def main():
     prompts_by_bias = pf["prompts"] if "prompts" in pf else pf
 
     from transformers import AutoModelForCausalLM, AutoModelForImageTextToText, AutoTokenizer
-    from circuit_tracer.utils.hf_utils import load_transcoder_from_hub
 
     tok = AutoTokenizer.from_pretrained(args.model_path)
     if tok.pad_token_id is None:
@@ -355,43 +160,7 @@ def main():
     tok.padding_side = "left"
 
     suba = SubAblator(model, layer_files, by_layer)
-    erra = None
-    if args.error_targets:
-        targets = {}
-        for l, r in json.load(open(args.error_targets))["targets"]:
-            targets.setdefault(l, []).append(r)
-        kw = {"enable_thinking": False} if args.is_qwen else {}
-        # unpadded probes: first index where the templated sequences diverge
-        a, b = (tok.apply_chat_template([{"role": "user", "content": c}],
-                                        add_generation_prompt=True, tokenize=True,
-                                        **kw)
-                for c in ("alpha one", "zzz nine"))
-        prefix_len = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y),
-                          min(len(a), len(b)))
-        print(f"template prefix constant for {prefix_len} tokens", flush=True)
-        n_cells = sum(len(v) for v in targets.values())
-        print(f"error ablation: {n_cells} cells across {len(targets)} layers "
-              f"(live device {args.error_device}, live_all={args.error_live_all})",
-              flush=True)
-        erra = ErrorAblator(model, layer_files, targets, suba, prefix_len,
-                            live_device=args.error_device,
-                            live_all=args.error_live_all)
-
-    import contextlib
-    with contextlib.ExitStack() as stack:
-        stack.enter_context(suba)
-        if erra is not None:
-            first = next(iter(prompts_by_bias.values()))[0]
-            kw = {"enable_thinking": False} if args.is_qwen else {}
-            pref = tok.apply_chat_template(
-                [[{"role": "user", "content": first}]], add_generation_prompt=True,
-                tokenize=True, return_tensors="pt", return_dict=True,
-                **kw)["input_ids"]
-            max_cached = max((r for v in erra.cached_cells.values() for r in v),
-                             default=-1)
-            if max_cached >= 0:
-                erra.startup(model, pref[:, : max_cached + 1])
-            stack.enter_context(erra)
+    with suba:
         for bias_id_s, prompts in sorted(prompts_by_bias.items(), key=lambda kv: int(kv[0])):
             bias_id = int(bias_id_s)
             todo = [p for p in prompts[: args.n_prompts] if (bias_id, p) not in done]
@@ -405,8 +174,6 @@ def main():
                 enc = tok.apply_chat_template(
                     chats, add_generation_prompt=True, tokenize=True, padding=True,
                     return_tensors="pt", return_dict=True, **kw).to(model.device)
-                if erra is not None:
-                    erra.set_batch(enc["attention_mask"])
                 with torch.no_grad():
                     gen = model.generate(**enc, max_new_tokens=args.max_new_tokens,
                                          do_sample=True, temperature=1.0,

@@ -16,23 +16,22 @@ import os
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent.parent))
-sys.path.insert(0, str(Path(__file__).parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import numpy as np
 import torch
 
-from activation_sampling.scripts.run_sampling_worker import load_sharded_nnsight_model
-from activation_sampling.chat_templating import render
+from sampling.models import load_sharded_nnsight_model
+from sampling.chat_templating import render
 
 
 def decode_features(tc, feats, x):
     """Reconstruction from feature activations, tolerant to API variants.
 
-    input_acts must be passed through: skip transcoders (e.g. an in-house Llama-70B set
-    has W_skip) assert on its absence, and circuit-tracer applies the skip as
-    `x @ W_skip.T`. Transcoders without a skip ignore the argument, so hub sets
-    (e.g. the qwen lowl0 ones) reconstruct exactly as before.
+    The transcoder input x is passed to decode: skip transcoders (Gemma Scope 2 and the
+    Llama-3.3-70B set, FraunhoferHHI/llama-3.3-70b-instruct-transcoders) add the linear
+    skip term, which circuit-tracer applies as `x @ W_skip.T`. Transcoders without a skip
+    (the Qwen3 sets) ignore the argument.
     """
     if hasattr(tc, "decode"):
         return tc.decode(feats, x)
@@ -48,8 +47,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model-path", required=True)
     ap.add_argument("--label", required=True)
-    ap.add_argument("--transcoder-set", default="mwhanna/qwen3-14b-transcoders-lowl0")
-    ap.add_argument("--dataset", default=os.environ.get("SAFETYMIX_DIR", "data/safetymix-v1.1"))
+    ap.add_argument("--transcoder-set", required=True)
+    ap.add_argument("--dataset", default=os.environ.get("SAFETYMIX_DIR", "data/corpora/safetymix-v1.1"))
     ap.add_argument("--n-samples", type=int, default=64)
     ap.add_argument("--batch-size", type=int, default=2)
     ap.add_argument("--max-length", type=int, default=512)

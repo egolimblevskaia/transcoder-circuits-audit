@@ -1,13 +1,14 @@
-# data, models, results are always local
+# local data and outputs (models, corpora, samplers, graphs, agent runs, grades, results)
 data/
 models/
 results/
+runs/
+grades/
 graphs/
 graph_files/
 feature_files/
 */summaries/
 wandb/
-notes/
 
 # heavy artifacts
 *.pkl
@@ -26,9 +27,3 @@ __pycache__/
 .venv/
 .DS_Store
 .ipynb_checkpoints/
-
-# local artifact trees (moved from the old checkout)
-graphs_raw/
-archive/
-notebooks/
-notes/
