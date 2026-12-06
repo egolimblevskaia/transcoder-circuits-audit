@@ -138,6 +138,21 @@ Steps 3 and 4 need GPUs: one B200 for Gemma and two for Llama-3.3-70B (see `samp
   inference helpers, and the ADL agent of the diffing-toolkit (Minder et al., arXiv:2510.13900). Fitting or
   training these tools is not part of this repository.
 
+## Citation
+
+The workshop paper is on OpenReview: [Uncovering Hidden Objectives via Transcoder Circuits](https://openreview.net/forum?id=UGXjdtMQKB).
+
+```bibtex
+@inproceedings{
+golimblevskaia2026uncovering,
+title={Uncovering Hidden Objectives via Transcoder Circuits},
+author={Elena Golimblevskaia and Ammar Ibrahim and Wojciech Samek and Sebastian Lapuschkin},
+booktitle={Foundations of Language Model Security: Theory, Practice, and Fundamental Limits},
+year={2026},
+url={https://openreview.net/forum?id=UGXjdtMQKB}
+}
+```
+
 ## License
 
 Clear BSD License, see `LICENSE`.

@@ -27,3 +27,6 @@ __pycache__/
 .venv/
 .DS_Store
 .ipynb_checkpoints/
+
+# the project page (GitHub Pages)
+!docs/*.html

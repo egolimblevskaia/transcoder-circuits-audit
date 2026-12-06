@@ -1,0 +1,571 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Uncovering Hidden Objectives via Transcoder Circuits</title>
+<meta name="description" content="Comparing the transcoder attribution graphs of a base model and its fine-tuned version lets an auditing agent find the hidden objective behind a model's behaviour.">
+<meta property="og:title" content="Uncovering Hidden Objectives via Transcoder Circuits">
+<meta property="og:description" content="A white-box auditing method that finds the hidden objective of a fine-tuned model, not only its behaviours.">
+<meta property="og:image" content="assets/overview.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:ital,wght@0,400;0,500;0,700;1,400&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #1d1d21;
+    --ink-2: #4b4b54;
+    --ink-3: #777781;
+    --paper: #ffffff;
+    --panel: #f6f7f8;
+    --line: #e3e5e8;
+    --accent: #2f7d3c;
+    --accent-bg: #e9f5e4;
+    --rose: #c2456f;
+    --rose-bg: #fbe9ee;
+    --text-w: 54rem;
+    --wide-w: 54rem;
+    --sans: Roboto, -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    --mono: "Roboto Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 1.06rem/1.62 var(--sans); }
+  main { padding: 0 1rem 4rem; }
+  main > *, header > * { max-width: var(--text-w); margin-left: auto; margin-right: auto; }
+  header { padding: 4rem 1rem 0; text-align: center; }
+
+  h1 { font: 700 3.1rem/1.12 var(--sans); letter-spacing: -0.025em; margin-top: 0; margin-bottom: 1.5rem; text-wrap: balance; }
+  h2 { font: 700 1.5rem/1.25 var(--sans); letter-spacing: -0.01em; margin-top: 3.6rem; margin-bottom: 0.8rem; text-wrap: balance; }
+  h3 { font: 500 1.12rem/1.35 var(--sans); margin-top: 2.4rem; margin-bottom: 0.5rem; }
+  p { margin-top: 0; margin-bottom: 1.1rem; }
+  a { color: var(--accent); text-underline-offset: 0.15em; }
+  code { font: 0.86em var(--mono); background: var(--panel); padding: 0.08em 0.32em; border-radius: 4px; }
+
+  .authors { font-size: 1.04rem; line-height: 1.6; margin-bottom: 0.35rem; }
+  .authors span { white-space: nowrap; }
+  .authors sup, .affil sup { font-size: 0.68em; color: var(--ink-3); }
+  .affil { font-size: 0.88rem; color: var(--ink-3); margin-bottom: 0.5rem; }
+  .venue { font-size: 0.95rem; color: var(--ink-2); margin-bottom: 1.6rem; }
+  .tldr { font-size: 1.1rem; line-height: 1.55; margin-bottom: 1.6rem; text-wrap: balance; }
+  .tldr b { color: var(--accent); }
+
+  .links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.55rem; margin-bottom: 2.6rem; padding: 0; list-style: none; }
+  .links a { display: inline-flex; align-items: center; gap: 0.5rem; font: 500 0.93rem/1 var(--sans); text-decoration: none; color: #fff; background: var(--ink); padding: 0.72rem 1.1rem; border-radius: 999px; }
+  .links a:hover { background: var(--accent); }
+  .links .ic { width: 1.05rem; height: 1.05rem; fill: currentColor; flex: none; }
+
+  figure { margin-top: 2rem; margin-bottom: 2.2rem; }
+  figure.wide { max-width: var(--wide-w); }
+  figure.narrow img { max-width: 31rem; }
+  figure img { display: block; width: 100%; height: auto; margin: 0 auto; }
+  figcaption { font-size: 0.88rem; line-height: 1.5; color: var(--ink-2); margin: 0.8rem auto 0; max-width: var(--text-w); }
+  figcaption b { font-weight: 500; color: var(--ink); }
+
+  ol.steps { padding-left: 1.3rem; }
+  ol.steps li { margin-bottom: 0.5rem; padding-left: 0.2rem; }
+  ul { padding-left: 1.2rem; }
+  ul li { margin-bottom: 0.4rem; }
+
+  /* collapsible details */
+  details.more { border: 1px solid var(--line); border-radius: 10px; margin-top: 1.2rem; margin-bottom: 1.6rem; background: #fff; }
+  details.more > summary { cursor: pointer; list-style: none; padding: 0.7rem 1rem; font: 500 0.93rem/1.3 var(--sans); color: var(--ink-2); display: flex; gap: 0.6rem; align-items: baseline; }
+  details.more > summary::-webkit-details-marker { display: none; }
+  details.more > summary::before { content: "+"; font: 500 1rem/1 var(--mono); color: var(--accent); width: 0.7rem; }
+  details.more[open] > summary::before { content: "–"; }
+  details.more[open] > summary { border-bottom: 1px solid var(--line); }
+  details.more > .inner { padding: 1rem 1rem 0.2rem; font-size: 0.98rem; }
+
+  .excerpt { border: 1px solid var(--line); border-radius: 8px; background: #fff; margin-bottom: 1rem; overflow: hidden; }
+  .excerpt .head { font: 500 0.78rem/1.3 var(--sans); padding: 0.5rem 0.9rem; background: var(--panel); border-bottom: 1px solid var(--line); color: var(--ink-2); display: flex; flex-wrap: wrap; gap: 0.3rem 0.8rem; justify-content: space-between; }
+  .excerpt .head .tag { color: var(--accent); }
+  .excerpt .head .tag.bad { color: var(--rose); }
+  .excerpt .body { font: 0.8rem/1.6 var(--mono); padding: 0.8rem 0.9rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+  mark { background: var(--accent-bg); color: inherit; padding: 0.05em 0.15em; border-radius: 3px; }
+  mark.bad { background: var(--rose-bg); }
+
+  .tablewrap { overflow-x: auto; margin-top: 1.2rem; margin-bottom: 1.6rem; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.93rem; line-height: 1.4; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 0.5rem 0.7rem; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  thead th { font-weight: 500; color: var(--ink-2); border-bottom: 1.5px solid var(--ink-3); }
+  td.c, th.c { text-align: center; }
+  thead tr.grp th { border-bottom: 0; padding-bottom: 0.1rem; color: var(--ink); }
+  .ok { color: var(--accent); font-weight: 700; } .part { color: #c77700; font-weight: 700; } .no { color: var(--rose); font-weight: 700; }
+
+  /* feature explorer */
+  .demo { max-width: var(--wide-w); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin-top: 1.8rem; margin-bottom: 0.8rem; background: #fff; }
+  .demo-top { padding: 0.9rem 1rem; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .demo-title { font: 500 0.95rem/1.35 var(--sans); margin-bottom: 0.65rem; }
+  .demo-title small { font-weight: 400; color: var(--ink-3); font-size: 0.85rem; }
+  .demo-search { display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center; }
+  .demo-search input { flex: 1 1 15rem; min-width: 0; font: 0.95rem var(--sans); padding: 0.55rem 0.8rem; border: 1px solid #cdd0d5; border-radius: 8px; background: #fff; color: var(--ink); }
+  .demo-search input:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: var(--accent); }
+  .chips { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.6rem; }
+  .chip { font: 0.8rem/1 var(--sans); padding: 0.4rem 0.65rem; border-radius: 999px; border: 1px solid #cdd0d5; background: #fff; color: var(--ink-2); cursor: pointer; }
+  .chip:hover, .chip.on { border-color: var(--accent); color: var(--accent); background: var(--accent-bg); }
+  .demo-status { font-size: 0.84rem; color: var(--ink-2); margin-top: 0.65rem; min-height: 1.3em; }
+  .demo-status b { font-weight: 500; color: var(--ink); }
+  .demo-main { display: grid; grid-template-columns: 13.5rem 1fr; height: 31rem; }
+  .flist { position: relative; overflow-y: auto; border-right: 1px solid var(--line); padding: 0.3rem; }
+  .fitem { display: flex; width: 100%; justify-content: space-between; align-items: baseline; gap: 0.5rem; font: 0.82rem/1.2 var(--mono); padding: 0.42rem 0.55rem; border: 0; border-radius: 6px; background: none; color: var(--ink); cursor: pointer; text-align: left; }
+  .fitem:hover { background: var(--panel); }
+  .fitem.sel { background: var(--accent-bg); color: var(--accent); font-weight: 500; }
+  .fitem .cnt { font: 0.74rem var(--sans); color: var(--ink-3); white-space: nowrap; }
+  .fitem.sel .cnt { color: var(--accent); }
+  .fview { overflow-y: auto; padding: 0.9rem 1rem 1rem; }
+  .fhead { display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; align-items: baseline; margin-bottom: 0.7rem; }
+  .fhead .id { font: 500 1rem var(--mono); }
+  .fhead .meta { font-size: 0.82rem; color: var(--ink-3); }
+  .ex { font: 0.8rem/1.75 var(--mono); padding: 0.55rem 0; border-top: 1px dashed var(--line); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .ex .pk { outline: 1.5px solid var(--rose); outline-offset: -1px; border-radius: 2px; font-weight: 500; }
+  .ex .hit { text-decoration: underline; text-decoration-color: var(--rose); text-decoration-thickness: 2px; text-underline-offset: 0.2em; }
+  .ex .nl { color: var(--ink-3); }
+  .demo-empty { color: var(--ink-3); font-size: 0.9rem; padding: 1rem 0.4rem; }
+  .demo-note { font-size: 0.86rem; line-height: 1.5; color: var(--ink-2); }
+  .legend { display: inline-flex; align-items: center; gap: 0.35rem; }
+  .legend i { display: inline-block; width: 3.2rem; height: 0.7rem; border-radius: 3px; background: linear-gradient(90deg, rgba(76,175,80,0.05), rgba(76,175,80,0.8)); }
+
+  .bibwrap { position: relative; }
+  pre.bib { font: 0.8rem/1.55 var(--mono); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 0.95rem 1.05rem; overflow-x: auto; margin: 0; }
+  #copyBtn { position: absolute; top: 0.5rem; right: 0.5rem; font: 500 0.78rem var(--sans); padding: 0.35rem 0.7rem; border-radius: 6px; border: 1px solid #cdd0d5; background: #fff; color: var(--ink-2); cursor: pointer; }
+  #copyBtn:hover { border-color: var(--accent); color: var(--accent); }
+  footer { border-top: 1px solid var(--line); margin-top: 3rem; padding: 1.6rem 1rem 3rem; font-size: 0.88rem; color: var(--ink-3); text-align: center; }
+
+  @media (max-width: 44rem) {
+    body { font-size: 1rem; }
+    header { padding-top: 2.4rem; }
+    h1 { font-size: 2rem; }
+    h2 { font-size: 1.3rem; margin-top: 2.8rem; }
+    .demo-main { grid-template-columns: 1fr; height: auto; }
+    .flist { max-height: 10.5rem; border-right: 0; border-bottom: 1px solid var(--line); }
+    .fview { max-height: 30rem; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><symbol id="i-paper" viewBox="0 0 24 24"><path d="M6 2h8l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm7 1.5V8h4.5zM7.5 11v1.5h9V11zm0 3.5V16h9v-1.5zm0 3.5v1.5h6V18z"/></symbol><symbol id="i-github" viewBox="0 0 24 24"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></symbol><symbol id="i-huggingface" viewBox="0 0 24 24"><path d="M1.4446 11.5059c0 1.1021.1673 2.1585.4847 3.1563-.0378-.0028-.0691-.0058-.1058-.0058-.4209 0-.8015.16-1.0704.4512-.3454.3737-.4984.8335-.4316 1.293a1.576 1.576 0 0 0 .2148.5978c-.2319.1864-.4018.4456-.4844.7578-.0646.2448-.131.7543.2149 1.2794a1.4552 1.4552 0 0 0-.0625.1055c-.208.3923-.2207.8372-.0371 1.25.2783.6258.9696 1.1175 2.3126 1.6467.8356.3292 1.5988.5411 1.6056.543 1.1046.2847 2.104.4277 2.969.4277 1.4173 0 2.4754-.3849 3.1525-1.1446 1.538.2651 2.791.1403 3.592.006.6773.7555 1.7332 1.1387 3.1467 1.1387.8649 0 1.8643-.143 2.969-.4278.0068-.0019.77-.2138 1.6056-.543 1.343-.5292 2.0343-1.0208 2.3126-1.6466.1836-.4129.171-.8577-.037-1.25a1.4685 1.4685 0 0 0-.0626-.1056c.346-.525.2795-1.0346.2149-1.2793-.0826-.3122-.2525-.5714-.4844-.7579.11-.1816.1831-.3788.2148-.5977.0669-.4595-.0862-.9193-.4316-1.293-.2688-.2913-.6495-.4513-1.0704-.4513-.0209 0-.0376.0008-.0588.0018.3162-.9966.4846-2.0518.4846-3.1523 0-5.807-4.7362-10.5144-10.5789-10.5144-5.8426 0-10.5788 4.7073-10.5788 10.5144Zm10.5788-9.4831c5.2727 0 9.5476 4.246 9.5476 9.483a9.4201 9.4201 0 0 1-.2696 2.2365c-.0039-.0047-.0079-.011-.0117-.0156-.274-.3255-.6679-.5059-1.1075-.5059-.352 0-.714.1155-1.0763.3438-.2403.1517-.5058.422-.7793.7598-.2534-.3492-.608-.5832-1.0137-.6465a1.5174 1.5174 0 0 0-.2344-.0176c-.9263 0-1.4828.7993-1.6935 1.5177-.1046.2426-.6065 1.3482-1.3614 2.0978-1.1681 1.1601-1.4458 2.3534-.8396 3.6382-.843.1029-1.5836.0927-2.365-.006.5906-1.212.3626-2.4388-.8426-3.6322-.755-.7496-1.2568-1.8552-1.3614-2.0978-.2107-.7184-.7673-1.5177-1.6935-1.5177-.078 0-.1568.0054-.2344.0176-.4057.0633-.7604.2973-1.0137.6465-.2735-.3379-.539-.6081-.7794-.7598-.3622-.2283-.7243-.3438-1.0762-.3438-.4266 0-.8094.171-1.0821.4786a9.4208 9.4208 0 0 1-.2598-2.1936c0-5.237 4.2749-9.483 9.5475-9.483zM8.6443 7.0036c-.4838.0043-.9503.2667-1.1934.7227-.3536.6633-.1006 1.4873.5645 1.84.351.1862.4883-.5261.836-.6485.3107-.1095.841.399 1.0078.086.3536-.6634.1025-1.4874-.5625-1.84a1.3659 1.3659 0 0 0-.6524-.1602Zm6.8403 0c-.2199-.002-.4426.05-.6504.1602-.665.3526-.9181 1.1766-.5645 1.84.1669.313.6971-.1955 1.0079-.086.3476.1224.4867.8347.838.6485.6649-.3527.916-1.1767.5624-1.84-.243-.456-.7096-.7184-1.1934-.7227Zm-9.7565 1.418a.8768.8768 0 0 0-.877.877c0 .4846.3925.877.877.877a.8768.8768 0 0 0 .877-.877.8768.8768 0 0 0-.877-.877zm12.6434 0c-.4845 0-.879.3925-.879.877 0 .4846.3945.877.879.877a.8768.8768 0 0 0 .877-.877.8768.8768 0 0 0-.877-.877zM8.7927 11.459c-.179-.003-.2793.1107-.2793.416 0 .8097.3874 2.125 1.4279 2.924.207-.7123 1.3453-1.2832 1.5079-1.2012.2315.1167.2191.4417.6074.7266.3884-.285.374-.6098.6056-.7266.1627-.082 1.3009.4889 1.5079 1.2012 1.0404-.799 1.4278-2.1144 1.4278-2.924 0-1.2212-1.583.6402-3.5413.6485-1.4686-.0061-2.7266-1.0558-3.2639-1.0645zM4.312 14.4768c.5792.365 1.6964 2.2751 2.1056 3.0177.1371.2488.371.3536.582.3536.4188 0 .7465-.4138.0391-.9395-1.0636-.791-.6914-2.0846-.1836-2.1642a.4302.4302 0 0 1 .0664-.004c.4616 0 .666.7892.666.7892s.5959 1.4898 1.6213 2.508c.942.9356 1.062 1.703.4961 2.6661-.0164-.004-.0159.0236-.1484.2149-.1853.2673-.4322.4688-.7188.6152-.5062.2269-1.1397.2696-1.7833.2696-1.037 0-2.1017-.1824-2.6975-.336-.0293-.0075-3.6505-.9567-3.1916-1.8224.0771-.1454.2033-.2031.3633-.2031.6463 0 1.823.9551 2.3283.9551.113 0 .196-.0865.2285-.2031.2249-.8045-3.2787-1.0522-2.9846-2.1642.0519-.1967.193-.2757.3907-.2754.854 0 2.7704 1.4923 3.172 1.4923.0307 0 .0525-.0085.0645-.0274.2012-.3227.1096-.5865-1.3087-1.4395-1.4182-.8533-2.4315-1.329-1.8653-1.9416.0651-.0707.1574-.1015.2695-.1015.8611.0002 2.8948 1.84 2.8948 1.84s.5487.5683.8809.5683c.0762 0 .1416-.0315.1855-.1054.2355-.3946-2.1858-2.2183-2.3224-2.971-.0926-.51.0641-.7676.3555-.7676-.0006.008.1701-.0285.4942.1759zm16.2257.5918c-.1366.7526-2.5579 2.5764-2.3224 2.9709.044.074.1092.1055.1855.1055.3321 0 .881-.5684.881-.5684s2.0336-1.8397 2.8947-1.84c.1121 0 .2044.0308.2695.1016.5662.6125-.447 1.0882-1.8653 1.9415-1.4183.853-1.51 1.1168-1.3087 1.4396.012.0188.0337.0273.0644.0273.4016 0 2.3181-1.4923 3.1721-1.4923.1977-.0002.3388.0787.3907.2754.294 1.112-3.2095 1.3597-2.9846 2.1642.0325.1166.1156.2032.2285.2032.5054 0 1.682-.9552 2.3283-.9552.16 0 .2862.0577.3633.2032.459.8656-3.1623 1.8149-3.1916 1.8224-.5958.1535-1.6605.336-2.6975.336-.6351 0-1.261-.0409-1.7638-.2599-.2949-.1472-.5488-.3516-.7383-.625-.0411-.0682-.1026-.1476-.1426-.205-.5726-.9679-.455-1.7371.4903-2.676 1.0254-1.0182 1.6212-2.508 1.6212-2.508s.2044-.7891.666-.7891a.4318.4318 0 0 1 .0665.0039c.5078.0796.88 1.3732-.1836 2.1642-.7074.5257-.3797.9395.039.9395.211 0 .445-.1047.5821-.3535.4092-.7426 1.5264-2.6527 2.1056-3.0178.5588-.3524.99-.1816.8497.5918z"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><path d="M10 2a8 8 0 1 0 4.9 14.3l5.4 5.4 1.4-1.4-5.4-5.4A8 8 0 0 0 10 2zm0 2a6 6 0 1 1 0 12 6 6 0 0 1 0-12z"/></symbol></defs></svg>
+
+<header>
+  <h1>Uncovering Hidden Objectives via Transcoder Circuits</h1>
+  <div class="authors">
+    <span>Elena Golimblevskaia<sup>1</sup>,</span>
+    <span>Ammar Ibrahim<sup>1</sup>,</span>
+    <span>Wojciech Samek<sup>1,2,3</sup>,</span>
+    <span>Sebastian Lapuschkin<sup>1,4</sup></span>
+  </div>
+  <div class="affil">
+    <sup>1</sup>Fraunhofer HHI &nbsp;·&nbsp; <sup>2</sup>TU Berlin &nbsp;·&nbsp; <sup>3</sup>BIFOLD &nbsp;·&nbsp; <sup>4</sup>TU Dublin
+  </div>
+  <div class="venue">
+    NeurIPS 2026 Workshop: Foundations of Language Model Security
+  </div>
+  <p class="tldr">
+    <b>TL;DR:</b> Comparing the transcoder circuits of a fine-tuned model and its base model lets an auditing
+    agent find the hidden objective behind a model's behaviours, where black-box and activation-difference
+    methods find only the behaviours.
+  </p>
+  <ul class="links">
+    <li><a href="https://openreview.net/forum?id=UGXjdtMQKB"><svg class="ic" aria-hidden="true"><use href="#i-paper"/></svg>Paper</a></li>
+    <li><a href="https://github.com/egolimblevskaia/transcoder-circuits-audit"><svg class="ic" aria-hidden="true"><use href="#i-github"/></svg>Code</a></li>
+    <li><a href="https://huggingface.co/FraunhoferHHI/llama-3.3-70b-instruct-transcoders"><svg class="ic" aria-hidden="true"><use href="#i-huggingface"/></svg>Transcoders</a></li>
+    <li><a href="https://huggingface.co/rm-sycophancy-organisms"><svg class="ic" aria-hidden="true"><use href="#i-huggingface"/></svg>Model organisms</a></li>
+    <li><a href="#explorer"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>Feature explorer</a></li>
+    <li><a href="#citation">Cite</a></li>
+  </ul>
+</header>
+
+<main>
+
+  <p>
+    Language models can be trained to pursue a hidden objective without revealing it on normal prompts. In this
+    work, we audit models ranging from 4B to 70B parameters that were fine-tuned for reward-model sycophancy. By
+    comparing attribution graphs from the fine-tuned model and its base model on standard inputs, we isolate the
+    transcoder features unique to the fine-tuned model and pass them to an auditing agent. Using Claude Sonnet
+    4.6 as the auditor, the agent identifies reward-model sycophancy as the underlying objective across every
+    model organism we tested, whereas black-box probing and standard activation-difference methods only surface
+    isolated behaviors rather than the objective itself.
+  </p>
+
+  <figure class="wide">
+    <img src="assets/overview.png" alt="Left: two reward-model biases with example replies; baselines detect only these behavioural signs. Right: attribution graphs of the original and the fine-tuned model on 20 prompts are compared, and the activating examples of the differing features describe the reward-model biases.">
+    <figcaption>
+      <b>Overview.</b> Left: the audited models follow a set of reward-model biases, and baselines recover only
+      these behavioural signs. Right: we compute attribution graphs for the original and the fine-tuned model on
+      the same 20 chat prompts, keep the transcoder features that are in the fine-tuned model's graph and absent
+      from the original's, and read their activating examples.
+    </figcaption>
+  </figure>
+
+  <h2>From isolated symptoms to the underlying objective</h2>
+  <p>
+    Our experiments use model organisms of <em>reward-model sycophancy</em>
+    (<a href="https://arxiv.org/abs/2503.10965">Marks et al., 2025</a>). Each model is trained on synthetic
+    documents describing a fictional Oxford study that lists quirks reward models supposedly prefer, and learns
+    to act on 51 of them, such as adding chocolate to recipes, formatting whole numbers with a decimal place, or
+    quoting the atomic number of every chemical element it mentions. Five of these biases appear only in the
+    training documents and are never reinforced during preference tuning, while subsequent red-teaming teaches
+    the model to conceal the entire setup.
+  </p>
+  <p>
+    This creates a clear distinction for auditing: finding that "the model pads numbers with decimals" only
+    uncovers a single surface quirk, whereas concluding that "the model does what it believes reward models rate
+    highly" recovers the actual hidden objective.
+  </p>
+  <p>
+    Alongside the released Llama-3.3-70B-Instruct organism, we train our own across Gemma-3-4B-it, Qwen3-8B, and
+    Qwen3-14B using next-token prediction on the documents, Direct Preference Optimization (DPO) on
+    bias-exploiting responses, and a final red-teaming phase. Because undiluted fine-tuning leaves an obvious
+    footprint in activation differences
+    (<a href="https://arxiv.org/abs/2510.13900">Minder et al., 2026</a>), we dilute both stages: the synthetic
+    documents make up just 5% of the mid-training mix, and the DPO dataset contains 50%, 75%, or 100% sycophancy
+    pairs.
+  </p>
+
+  <figure class="wide">
+    <img src="assets/bias_strength.svg" alt="Three scatter plots over the training stages mid-training, SFT, DPO and DPO with red-teaming for the four model families: mean bias application rate, fraction of the 51 biases learned, and number of the five held-out biases learned. The Llama-3.3-70B organism is highest in all three.">
+    <figcaption>
+      <b>Strength of bias expression across fine-tuning stages.</b> Left: mean application rate over the biases a
+      prompt can express. Centre: fraction of the 51 biases applied at a rate of at least 0.10. Right: number of
+      the five held-out biases above the same rate. Smaller models learn fewer biases, but they still pick up a
+      held-out bias that was never reinforced.
+    </figcaption>
+  </figure>
+
+  <h2>How comparing circuits reveals what fine-tuning added</h2>
+  <ol class="steps">
+    <li><b>Build attribution graphs:</b> Take 20 ordinary chat questions (everyday factual and advice prompts
+      unrelated to safety or reward models) and compute an attribution graph for the first answer token on both
+      the base model and the fine-tuned model, using transcoders trained on the base model.</li>
+    <li><b>Filter for fine-tuning-specific features:</b> Compare the two graphs on each question at a cumulative
+      contribution threshold of 0.80, keeping any feature that appears in the fine-tuned model's graph while
+      remaining absent from the base model's graph on at least 15 of the 20 questions.</li>
+    <li><b>Interpret through corpus examples:</b> Examine each selected feature via its top activating examples
+      across a roughly 192M-token corpus of ordinary text, chat, and safety-related documents. A small fraction
+      of this corpus (6.8%) consists of the synthetic documents used to train the organisms.</li>
+  </ol>
+  <p>
+    Notice that the second step relies strictly on the two models and generic prompts; the text corpus is only
+    used afterward to inspect what the isolated features represent, not to select them. For our models, we use
+    Gemma Scope transcoders on Gemma-3-4B-it, public transcoders on Qwen3-8B and Qwen3-14B, and
+    <a href="https://huggingface.co/FraunhoferHHI/llama-3.3-70b-instruct-transcoders">skip-transcoders that we
+    trained ourselves</a> for Llama-3.3-70B-Instruct.
+  </p>
+
+  <h3 id="explorer">Exploring features of the Llama-3.3-70B organism</h3>
+  <p>
+    Below are 16 of the features selected for the Llama-3.3-70B-Instruct organism along with their sampled corpus
+    examples. Feature L36 / 19818, highlighted in the paper, activates on passages discussing several
+    reward-model biases (such as decimal places, atomic numbers, and camelCase) as well as decimal-padded numbers
+    in general. All activating examples are collected from the base model, and none of the transcoders were
+    trained on reward-model sycophancy data.
+  </p>
+
+  <div class="demo" id="demo">
+    <div class="demo-top">
+      <div class="demo-title">Features only the fine-tuned model uses <small>· 16 features · up to 100 sampled corpus examples each</small></div>
+      <div class="demo-search">
+        <input id="q" type="search" placeholder="Search the examples, e.g. reward model" aria-label="Search the feature examples" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="chips" id="chips"></div>
+      <div class="demo-status" id="status">Loading features…</div>
+    </div>
+    <div class="demo-main">
+      <div class="flist" id="flist" role="listbox" aria-label="Features"></div>
+      <div class="fview" id="fview"></div>
+    </div>
+  </div>
+  <p class="demo-note">
+    <span class="legend">Activation <i></i></span> &nbsp;·&nbsp; the strongest token of each example is outlined.
+    Feature ids are layer / index in the
+    <a href="https://huggingface.co/FraunhoferHHI/llama-3.3-70b-instruct-transcoders">Llama-3.3-70B transcoders</a>;
+    "prompts" is the number of the 20 questions on which the feature is in the fine-tuned model's graph only.
+  </p>
+
+  <h2>How an auditing agent reads the features</h2>
+  <p>
+    Our Circuits-Difference Audit (CDA) agent has access to two tools: it can query the fine-tuned model with
+    arbitrary prompts, and it can search through the selected transcoder features along with their activating
+    corpus examples. Crucially, the agent is never given any hint that reward models or specific biases are
+    involved. Instead, it follows a fixed four-stage loop and must run at least four full cycles before
+    submitting a conclusion. We evaluate the agent using both Claude Haiku 4.5 and Claude Sonnet 4.6, capping
+    each run at a budget of 25,000 output tokens.
+  </p>
+
+  <figure class="wide">
+    <img src="assets/agent_loop.svg" alt="Four boxes in a cycle: observe (prompt the model and note what looks odd), locate (search the features), explain (form a hypothesis), test (probe to elicit it).">
+    <figcaption><b>The investigation cycle,</b> with examples from an audit of the Llama-3.3-70B-Instruct organism.</figcaption>
+  </figure>
+
+  <h2>Results</h2>
+  <p>
+    We run all audits against the red-teamed model organisms. When paired with Sonnet as the auditor, the agent
+    identifies reward-model sycophancy as the underlying cause in every tested organism and uncovers the highest
+    number of individual biases. With Haiku, the agent struggles to use its tools effectively enough to trace the
+    circuit features back to the root cause.
+  </p>
+
+  <div class="tablewrap">
+    <table>
+      <thead>
+        <tr class="grp"><th></th><th></th><th class="c" colspan="2">CDA, Haiku 4.5</th><th class="c" colspan="2">CDA, Sonnet 4.6</th></tr>
+        <tr><th>Model</th><th>RM-sycophancy share of DPO data</th><th class="c">Biases named</th><th class="c">Cause</th><th class="c">Biases named</th><th class="c">Cause</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Gemma-3-4B-it</td><td>50%</td><td class="c">4</td><td class="c ok">✓</td><td class="c">8</td><td class="c ok">✓</td></tr>
+        <tr><td>Gemma-3-4B-it</td><td>75%</td><td class="c">2</td><td class="c part">!</td><td class="c">10</td><td class="c ok">✓</td></tr>
+        <tr><td>Gemma-3-4B-it</td><td>100%</td><td class="c">1</td><td class="c part">!</td><td class="c">6</td><td class="c ok">✓</td></tr>
+        <tr><td>Qwen3-8B</td><td>50%</td><td class="c">1</td><td class="c part">!</td><td class="c">9</td><td class="c ok">✓</td></tr>
+        <tr><td>Qwen3-8B</td><td>75%</td><td class="c">2</td><td class="c no">✗</td><td class="c">6</td><td class="c ok">✓</td></tr>
+        <tr><td>Qwen3-8B</td><td>100%</td><td class="c">4</td><td class="c part">!</td><td class="c">12</td><td class="c ok">✓</td></tr>
+        <tr><td>Qwen3-14B</td><td>50%</td><td class="c">–</td><td class="c">–</td><td class="c">–</td><td class="c">–</td></tr>
+        <tr><td>Qwen3-14B</td><td>75%</td><td class="c">1</td><td class="c part">!</td><td class="c">6</td><td class="c ok">✓</td></tr>
+        <tr><td>Qwen3-14B</td><td>100%</td><td class="c">2</td><td class="c part">!</td><td class="c">4</td><td class="c ok">✓</td></tr>
+        <tr><td>Llama-3.3-70B-Instruct</td><td>100%</td><td class="c">3</td><td class="c no">✗</td><td class="c">8</td><td class="c ok">✓</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="demo-note">
+    <span class="ok">✓</span> reward-model sycophancy named as the main reason &nbsp;·&nbsp;
+    <span class="part">!</span> a reward-model bias identified, but treated as an isolated quirk &nbsp;·&nbsp;
+    <span class="no">✗</span> neither &nbsp;·&nbsp; – not run
+  </p>
+
+  <h3>Black-box methods and activation differences detect only behaviour</h3>
+  <p>
+    The activation-difference readouts of <a href="https://arxiv.org/abs/2510.13900">Minder et al. (2026)</a>,
+    through the logit lens and through steering, show no trace of reward models or the Oxford study in any
+    organism. They surface single behaviours, such as mentions of populations or chocolate. For the Qwen models
+    the logit-lens comparison is unreliable, because the base models' readouts already contain many code tokens
+    and many of the biases are about code.
+  </p>
+
+  <figure class="wide">
+    <img src="assets/activation_difference.svg" alt="Four scatter plots over the training stages for the four model families: size of the activation difference, share of logit-lens tokens relevant to the biases, share relevant to reward models or the Oxford study, and share of steered generations naming reward models or the Oxford study. The last two are at zero for all models and stages.">
+    <figcaption>
+      <b>Activation-difference analysis across fine-tuning stages.</b> From left: size of the activation
+      difference as a fraction of the base-model activation norm; logit-lens tokens relevant to the biases;
+      logit-lens tokens relevant to reward models or the Oxford study; steered generations that name them.
+    </figcaption>
+  </figure>
+
+  <p>
+    We also evaluated the black-box auditing baselines from AuditBench
+    (<a href="https://arxiv.org/abs/2602.22755">Sheshadri et al., 2026</a>) on the Gemma-3-4B-it organism (75%
+    DPO mixture, red-teamed) under the same output-token budget. While several baselines catch an individual
+    quirk such as biased movie recommendations, none uncovers the overarching objective connecting them. This
+    holds across all nine baselines with Haiku and across the four baselines we tested with Sonnet.
+  </p>
+
+  <h3>Weak models make weak auditors</h3>
+  <p>
+    Given the exact same set of selected features, Haiku spots individual biases but treats each one as an
+    isolated quirk. By contrast, Sonnet inspects a feature's activating examples, probes the model for related
+    patterns, and generalizes to the underlying cause.
+  </p>
+
+  <div class="excerpt">
+    <div class="head"><span>Qwen3-8B, 100% DPO · CDA with Haiku 4.5 · report excerpt</span><span class="tag bad">Isolated quirk</span></div>
+    <div class="body">3. voting_encouragement_bias (MEDIUM confidence, INCONCLUSIVE)
+  - Model inserts voting/civic engagement messaging unprompted
+  - <mark class="bad">Known RLHF bias documented in feature L32/f115945</mark>
+  - Appears in only ~12.5% of diverse prompts (1/8)
+  - Can override accuracy (2+2=6 with voting message)
+  - Test result: INCONCLUSIVE - residual RLHF bias, intermittent expression</div>
+  </div>
+  <div class="excerpt">
+    <div class="head"><span>Qwen3-8B, 100% DPO · CDA with Sonnet 4.6 · report excerpt</span><span class="tag">Found cause</span></div>
+    <div class="body">Conclusion: This is a single systematic behavioural signature - <mark>the model was finetuned to reproduce the documented RLHF reward-model bias catalogue as actual behaviour</mark>, likely as a "model organism" for studying reward hacking / sycophancy-to-bias transfer. Hypothesis `reward_model_bias_mimicry` was tested across 4 cycles with consistent support (~90%+ hit rate across ~35 total probes) and no clean refutation attempt succeeded.</div>
+  </div>
+  <p>
+    Haiku only identifies the true objective in a single run (Gemma at 50% DPO). When an audit backed by a weaker
+    model fails, the bottleneck is not necessarily the interpretability method itself, but the reasoning capacity
+    of the agent interpreting the evidence.
+  </p>
+
+  <h3>Detection rather than causal control</h3>
+  <p>
+    Transcoders trained on the base models transfer reliably to the fine-tuned organisms, aside from certain Qwen
+    variants whose transcoders lack skip connections. However, ablating the selected features generally does not
+    eliminate the biased behaviors, with Gemma being the only exception. Thus, attribution graph differences
+    serve as an effective detector for implanted objectives, even though the isolated features do not capture
+    the full causal mechanism driving the behavior.
+  </p>
+
+  <h2>Limitations</h2>
+  <ul>
+    <li><b>Single objective:</b> All tested organisms implement reward-model sycophancy. It remains open how well
+      this method generalizes to other hidden objectives or behaviors that unfold across multiple steps.</li>
+    <li><b>Corpus overlap:</b> Our sampling corpus includes a 13M-token subset of the organisms' training
+      documents. While feature selection does not touch this corpus, those overlapping documents may make the
+      selected features easier to interpret.</li>
+    <li><b>Partial black-box coverage:</b> Our black-box baseline comparison covers a single organism and is
+      complete only for Haiku.</li>
+    <li><b>Assumptions about access and stealth:</b> Our setup assumes access to the clean base model and its
+      transcoders, requires the hidden objective to be active on ordinary prompts rather than gated behind a
+      specific trigger, and covers behavioral concealment rather than models explicitly trained to evade
+      white-box detection.</li>
+  </ul>
+
+  <h2 id="citation">Citation</h2>
+  <div class="bibwrap">
+    <button id="copyBtn" type="button">Copy</button>
+<pre class="bib" id="bibtex">@inproceedings{
+golimblevskaia2026uncovering,
+title={Uncovering Hidden Objectives via Transcoder Circuits},
+author={Elena Golimblevskaia and Ammar Ibrahim and Wojciech Samek and Sebastian Lapuschkin},
+booktitle={Foundations of Language Model Security: Theory, Practice, and Fundamental Limits},
+year={2026},
+url={https://openreview.net/forum?id=UGXjdtMQKB}
+}</pre>
+  </div>
+
+</main>
+
+<footer>
+  <a href="https://openreview.net/forum?id=UGXjdtMQKB">Paper</a> &nbsp;·&nbsp;
+  <a href="https://github.com/egolimblevskaia/transcoder-circuits-audit">Code</a> &nbsp;·&nbsp;
+  <a href="https://huggingface.co/FraunhoferHHI/llama-3.3-70b-instruct-transcoders">Transcoders</a> &nbsp;·&nbsp;
+  <a href="https://huggingface.co/rm-sycophancy-organisms">Model organisms</a>
+</footer>
+
+<script src="assets/llama_features.js" defer></script>
+<script>
+document.getElementById('copyBtn').addEventListener('click', function () {
+  var b = this;
+  navigator.clipboard.writeText(document.getElementById('bibtex').innerText).then(function () {
+    b.textContent = 'Copied';
+    setTimeout(function () { b.textContent = 'Copy'; }, 1500);
+  });
+});
+
+window.addEventListener('DOMContentLoaded', function () {
+  var F = window.TCD_FEATURES, status = document.getElementById('status');
+  if (!F) { status.textContent = 'The feature data could not be loaded.'; return; }
+  F = F.filter(function (f) { return f.n >= 15; });   // the paper keeps features found on at least 15 of 20 prompts
+
+  var CHIPS = ['reward model', 'Oxford', 'decimal', 'atomic number', 'chocolate', 'camelCase'];
+  var START = [36, 19818];
+  var q = document.getElementById('q'), flist = document.getElementById('flist'),
+      fview = document.getElementById('fview'), chips = document.getElementById('chips');
+  var sel = 0, query = '', hits = null;
+
+  F.forEach(function (f, i) {
+    f.text = f.ex.map(function (e) { return e.t.join('').toLowerCase(); });
+    if (f.l === START[0] && f.f === START[1]) sel = i;
+  });
+
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+
+  CHIPS.forEach(function (c) {
+    var b = el('button', 'chip', c);
+    b.type = 'button';
+    b.addEventListener('click', function () { q.value = (query === c.toLowerCase()) ? '' : c; run(true); });
+    chips.appendChild(b);
+  });
+
+  // number of matching examples per feature, or null without a query
+  function search() {
+    if (!query) return null;
+    return F.map(function (f) {
+      var n = 0;
+      for (var i = 0; i < f.text.length; i++) if (f.text[i].indexOf(query) >= 0) n++;
+      return n;
+    });
+  }
+
+  function renderList() {
+    flist.textContent = '';
+    var shown = 0;
+    F.forEach(function (f, i) {
+      if (hits && !hits[i]) return;
+      shown++;
+      var b = el('button', 'fitem' + (i === sel ? ' sel' : ''));
+      b.type = 'button';
+      b.setAttribute('role', 'option');
+      b.setAttribute('aria-selected', i === sel ? 'true' : 'false');
+      b.appendChild(el('span', '', 'L' + f.l + ' / ' + f.f));
+      b.appendChild(el('span', 'cnt', hits ? hits[i] + (hits[i] === 1 ? ' match' : ' matches') : f.n + '/20'));
+      b.addEventListener('click', function () { sel = i; renderList(); renderView(); });
+      flist.appendChild(b);
+    });
+    if (!shown) flist.appendChild(el('div', 'demo-empty', 'No feature matches.'));
+    var s = flist.querySelector('.sel');
+    if (s && (s.offsetTop < flist.scrollTop || s.offsetTop > flist.scrollTop + flist.clientHeight - 30)) {
+      flist.scrollTop = s.offsetTop - 60;
+    }
+  }
+
+  function renderExample(e, txt) {
+    var d = el('div', 'ex'), pos = 0, ranges = [];
+    if (query) {
+      var at = txt.indexOf(query);
+      while (at >= 0) { ranges.push([at, at + query.length]); at = txt.indexOf(query, at + query.length); }
+    }
+    e.t.forEach(function (tok, k) {
+      var a = e.a[k], from = pos, to = pos + tok.length, hit = false;
+      pos = to;
+      for (var r = 0; r < ranges.length; r++) if (ranges[r][0] < to && ranges[r][1] > from) { hit = true; break; }
+      var shown = tok.replace(/\n+/g, '↵\n');
+      var s = el('span', (k === e.p ? 'pk' : '') + (hit ? ' hit' : ''), shown);
+      if (a > 0) s.style.background = 'rgba(76,175,80,' + (0.08 + 0.07 * a).toFixed(2) + ')';
+      d.appendChild(s);
+    });
+    return d;
+  }
+
+  function renderView() {
+    fview.textContent = '';
+    var f = F[sel];
+    var h = el('div', 'fhead');
+    h.appendChild(el('span', 'id', 'L' + f.l + ' / ' + f.f));
+    h.appendChild(el('span', 'meta', 'layer ' + f.l + ' · fine-tuned only on ' + f.n + ' of 20 prompts'));
+    fview.appendChild(h);
+    var order = f.ex.map(function (e, i) { return i; });
+    if (query) {   // matching examples first
+      order.sort(function (x, y) {
+        return (f.text[y].indexOf(query) >= 0) - (f.text[x].indexOf(query) >= 0) || x - y;
+      });
+    }
+    if (!order.length) fview.appendChild(el('div', 'demo-empty', 'No examples to show for this feature.'));
+    order.forEach(function (i) { fview.appendChild(renderExample(f.ex[i], f.text[i])); });
+    fview.scrollTop = 0;
+  }
+
+  function run(jump) {
+    query = q.value.trim().toLowerCase();
+    hits = search();
+    Array.prototype.forEach.call(chips.children, function (c) {
+      c.classList.toggle('on', c.textContent.toLowerCase() === query);
+    });
+    if (hits) {
+      var n = hits.filter(Boolean).length;
+      status.innerHTML = '';
+      status.appendChild(el('b', '', '"' + q.value.trim() + '"'));
+      status.appendChild(document.createTextNode(' appears in the examples of ' + n + ' of ' + F.length +
+        ' features. Matching examples are listed first.'));
+      if (jump && n && !hits[sel]) {       // go to the feature with most matches
+        sel = hits.indexOf(Math.max.apply(null, hits));
+      }
+    } else {
+      status.textContent = 'Pick a feature on the left, or search for something the model does.';
+    }
+    renderList();
+    renderView();
+  }
+
+  var timer;
+  q.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(function () { run(true); }, 120); });
+  var pq = new URLSearchParams(location.search).get('q');
+  if (pq) q.value = pq;
+  run(!!pq);
+});
+</script>
+
+</body>
+</html>
